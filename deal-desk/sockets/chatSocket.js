@@ -66,6 +66,16 @@ function initSocket(io) {
                 }
 
                 socket.join(thread._id.toString());
+                const history = await ChatMessage.find({
+                    threadId: thread._id
+                })
+                .populate('senderId', 'name email')
+                .sort({ createdAt: 1 });
+                
+                socket.emit('message_history', {
+                    dealId,
+                    messages: history
+                });
                 socket.emit('joined_thread', { threadId: thread._id, dealId });
             } catch (err) {
                 socket.emit('error', { message: 'Failed to join thread' });

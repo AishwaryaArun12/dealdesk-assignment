@@ -187,7 +187,21 @@ router.get(
                 action: 'pending'
             }).populate({
                 path: 'dealId',
-                match: applyDataScope(req, {})
+                match: applyDataScope(req, {}),
+                populate: [
+                    {
+                        path: 'customerId',
+                        select: 'name'
+                    },
+                    {
+                        path: 'productId',
+                        select: 'name price'
+                    },
+                    {
+                        path: 'ownerId',
+                        select: 'name email'
+                    }
+                ]
             });
 
             const result = [];
@@ -338,7 +352,7 @@ router.post(
                 approverRole: pendingEvent.approverRole,
                 approverId: req.user._id,
                 action: 'approved',
-                remarks: req.body.remarks || ''
+                remarks: req.body?.remarks || ''
             });
 
             const updatedEvents = await getLatestApprovalEvents(
@@ -482,7 +496,7 @@ router.post(
                 approverRole: pendingEvent.approverRole,
                 approverId: req.user._id,
                 action: 'rejected',
-                remarks: req.body.remarks || 'Rejected'
+                remarks: req.body?.remarks || 'Rejected'
             });
 
             // Cancel every remaining pending step without
@@ -494,7 +508,7 @@ router.post(
                         step: event.step,
                         approverRole: event.approverRole,
                         approverId: null,
-                        action: 'cancelled',
+                        action: 'rejected',
                         remarks: 'Cancelled because the approval request was rejected'
                     });
                 }
@@ -514,7 +528,7 @@ router.post(
                         message: `Your discount request for "${deal.title}" was rejected.`,
                         dealId: deal._id,
                         status: deal.status,
-                        remarks: req.body.remarks || 'Rejected'
+                        remarks: req.body?.remarks || 'Rejected'
                     }
                 );
             }

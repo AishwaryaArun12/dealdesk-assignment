@@ -3,6 +3,8 @@ const express = require('express');
 const router = express.Router();
 
 const Deal = require('../models/Deal');
+const Customer = require('../models/Customer');
+const Product = require('../models/Product');
 const ApprovalConfig = require('../models/ApprovalConfig');
 const ApprovalHistory = require('../models/ApprovalHistory');
 const ChatThread = require('../models/ChatThread');
@@ -12,6 +14,34 @@ const Role = require('../models/Role');
 const auth = require('../middleware/auth');
 const { guard, applyDataScope } = require('../middleware/guard');
 const { createLocalInvoice } = require('../services/dealInvoiceService');
+
+
+// GET /deals/options
+// Load customers and products for deal creation.
+router.get('/options', auth, guard('deal.edit'), async (req, res) => {
+    try {
+        const [customers, products] = await Promise.all([
+            Customer.find({})
+                .select('_id name outstandingBalance')
+                .sort({ name: 1 }),
+
+            Product.find({})
+                .select('_id name price')
+                .sort({ name: 1 })
+        ]);
+
+        return res.status(200).json({
+            customers,
+            products
+        });
+    } catch (error) {
+        console.error('Get deal options error:', error);
+        return res.status(500).json({
+            error: 'Unable to fetch customers and products'
+        });
+    }
+});
+
 
 // POST /deals
 // Create a deal and initialise its chat thread.
@@ -138,6 +168,8 @@ router.post(
     guard('deal.edit'),
     async (req, res) => {
         try {
+            console.log('Content-Type:', req.headers['content-type']);
+console.log('Request Body:', req.body);
             const discountPercentage = Number(req.body.discountPercentage);
 
             if (
