@@ -303,3 +303,482 @@
     font-size: 21px;
   }
 }
+
+
+/* =========================
+   DEALDESK LOGIN PAGE
+========================= */
+
+.login-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #101a35, #263d70);
+  font-family: Arial, sans-serif;
+}
+
+.login-decoration {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(130, 151, 255, 0.12);
+  pointer-events: none;
+}
+
+.login-decoration-one {
+  width: 350px;
+  height: 350px;
+  top: -130px;
+  right: -100px;
+}
+
+.login-decoration-two {
+  width: 280px;
+  height: 280px;
+  bottom: -120px;
+  left: -90px;
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 440px;
+  padding: 42px;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.25);
+}
+
+.login-brand {
+  text-align: center;
+  margin-bottom: 35px;
+}
+
+.login-logo {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  color: #fff;
+  background: #5265df;
+}
+
+.login-brand h1 {
+  font-size: 29px;
+  font-weight: 800;
+  color: #172033;
+  margin: 0;
+}
+
+.login-brand h1 span {
+  color: #5265df;
+}
+
+.login-brand p,
+.login-heading p {
+  color: #8791a4;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.login-heading {
+  margin-bottom: 25px;
+}
+
+.login-heading h2 {
+  color: #172033;
+  font-size: 22px;
+  margin: 0;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-field label {
+  color: #303e5b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 14px;
+  border: 1px solid #dce2ed;
+  border-radius: 8px;
+  outline: none;
+  font-size: 14px;
+}
+
+.login-field input:focus {
+  border-color: #5265df;
+  box-shadow: 0 0 0 3px rgba(82, 101, 223, 0.12);
+}
+
+.login-button {
+  width: 100%;
+  min-height: 47px;
+  margin-top: 5px;
+  border: none;
+  border-radius: 8px;
+  background: #5265df;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-button:hover {
+  background: #4052c7;
+}
+
+.login-footer {
+  margin-top: 25px;
+  text-align: center;
+  color: #929bad;
+  font-size: 12px;
+}
+
+/* =========================
+   GENERAL RESPONSIVE STYLES
+========================= */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  max-width: 100%;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.app-layout,
+.main-area,
+.content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.content {
+  width: 100%;
+}
+
+.panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.panel input,
+.panel select,
+.panel textarea {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.panel button {
+  max-width: 100%;
+}
+
+img,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+/* Keep wide tables usable on small screens */
+.panel {
+  overflow-x: auto;
+}
+
+.panel table {
+  min-width: 500px;
+}
+
+/* =========================
+   TABLET
+========================= */
+
+@media (max-width: 900px) {
+  .sidebar {
+    width: 190px;
+    padding: 22px 12px;
+  }
+
+  .content {
+    padding: 22px 18px;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* =========================
+   MOBILE
+========================= */
+
+@media (max-width: 650px) {
+  .app-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* Navigation becomes a horizontal scrollable bar */
+  .sidebar {
+    width: 100%;
+    height: auto;
+    padding: 12px 10px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .brand {
+    flex-shrink: 0;
+    font-size: 19px;
+    margin: 0 12px 0 4px;
+    white-space: nowrap;
+  }
+
+  .brand span {
+    font-size: inherit;
+  }
+
+  .nav-label {
+    display: none;
+  }
+
+  .nav-item {
+    flex: 0 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 10px 12px;
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .nav-item span {
+    display: inline;
+  }
+
+  .main-area {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .topbar {
+    height: auto;
+    min-height: 62px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 17px;
+  }
+
+  .topbar-user {
+    gap: 7px;
+    font-size: 11px;
+  }
+
+  .avatar {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+
+  .content {
+    padding: 18px 12px;
+  }
+
+  .welcome-section h2 {
+    font-size: 20px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat-card {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  .stat-label {
+    font-size: 11px;
+  }
+
+  .stat-value {
+    font-size: 21px;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px;
+  }
+
+  .panel {
+    padding: 15px;
+    border-radius: 10px;
+  }
+
+  .panel-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .panel-header h3 {
+    font-size: 15px;
+  }
+
+  .deal-row {
+    align-items: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .deal-amount {
+    font-size: 13px;
+  }
+
+  .primary-button,
+  .warning-button {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+
+  /* Make form layouts fit narrow screens */
+  .panel form {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .panel form > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .panel form button {
+    min-height: 40px;
+  }
+
+  /* Login */
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-card {
+    padding: 28px 22px;
+    border-radius: 14px;
+  }
+
+  .login-brand {
+    margin-bottom: 28px;
+  }
+
+  .login-brand h1 {
+    font-size: 26px;
+  }
+
+  .login-heading h2 {
+    font-size: 20px;
+  }
+}
+
+/* =========================
+   VERY SMALL PHONES
+========================= */
+
+@media (max-width: 380px) {
+  .content {
+    padding: 14px 9px;
+  }
+
+  .stats-grid {
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 11px;
+  }
+
+  .stat-value {
+    font-size: 19px;
+  }
+
+  .sidebar {
+    padding: 10px 7px;
+  }
+
+  .nav-item {
+    padding: 9px;
+    font-size: 11px;
+  }
+
+  .topbar-user {
+    font-size: 10px;
+  }
+
+  .login-card {
+    padding: 24px 17px;
+  }
+}

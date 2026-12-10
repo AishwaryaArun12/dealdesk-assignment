@@ -320,59 +320,65 @@ const pipelineValue = deals.reduce(
 );
  
 
+
 if (!token) {
   return (
-    <div style={{
-      padding: '40px',
-      fontFamily: 'sans-serif',
-      maxWidth: '400px',
-      margin: '80px auto'
-    }}>
-      <h2>DealDesk Login</h2>
+    <div className="login-page">
+      <div className="login-decoration login-decoration-one"></div>
+      <div className="login-decoration login-decoration-two"></div>
 
-      <form
-        onSubmit={handleLogin}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px',
-          marginTop: '20px'
-        }}
-      >
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          required
-          style={{ padding: '12px' }}
-        />
+      <div className="login-card">
+        <div className="login-brand">
+          <div className="login-logo">
+            <BriefcaseBusiness size={27} />
+          </div>
+          <h1>Deal<span>Desk.</span></h1>
+          <p>Smart sales. Simplified workflow.</p>
+        </div>
 
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          required
-          style={{ padding: '12px' }}
-        />
+        <div className="login-heading">
+          <h2>Welcome back</h2>
+          <p>Sign in to continue to your workspace.</p>
+        </div>
 
-        <button
-          type="submit"
-          style={{
-            padding: '12px',
-            background: '#2563eb',
-            color: 'white',
-            border: 'none',
-            borderRadius: '6px'
-          }}
-        >
-          Login
-        </button>
-      </form>
+        <form onSubmit={handleLogin} className="login-form">
+          <div className="login-field">
+            <label htmlFor="login-email">Email address</label>
+            <input
+              id="login-email"
+              type="email"
+              placeholder="Enter your email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="login-field">
+            <label htmlFor="login-password">Password</label>
+            <input
+              id="login-password"
+              type="password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <button type="submit" className="login-button">
+            Sign In
+          </button>
+        </form>
+
+        <div className="login-footer">
+          Secure access to your sales workspace
+        </div>
+      </div>
     </div>
   );
 }
+
 
 
 return (
