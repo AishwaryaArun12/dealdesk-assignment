@@ -1,5 +1,5 @@
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const API_URL = 'https://dealdesk-backend-4bdy.onrender.com' || 'http://localhost:4000';
 
 export function setAuthToken(token) {
     if (token) {
