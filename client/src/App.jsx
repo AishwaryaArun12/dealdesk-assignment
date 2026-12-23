@@ -20,8 +20,16 @@ import {
   LogOut,
   Plus,
   Search,
-  TrendingUp
+  TrendingUp,
+  Moon,
+  Sun
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import CreateDealModal from './components/CreateDealModal';
+import DiscountRequestCard from './components/DiscountRequestCard';
+import LoginPage from './components/LoginPage';
+import Sidebar from './components/Sidebar';
+import Topbar from './components/Topbar';
 
 
 export default function App() {
@@ -57,6 +65,13 @@ const [newDeal, setNewDeal] = useState({
   amount: ''
 });
 const [createDealLoading, setCreateDealLoading] = useState(false);
+const [chatThreads, setChatThreads] = useState([]);
+const [chatLoading, setChatLoading] = useState(false);
+const [approvalConfig, setApprovalConfig] = useState([]);
+const [configLoading, setConfigLoading] = useState(false);
+const [configSaving, setConfigSaving] = useState(false);
+const [searchQuery, setSearchQuery] = useState('');
+const [darkMode, setDarkMode] = useState(() => localStorage.getItem('dealdesk_theme') === 'dark');
 
 useEffect(() => {
   const savedToken = getAuthToken();
@@ -78,6 +93,23 @@ useEffect(() => {
       fetchInvoices();
     }
   }, [token, activePage]);
+
+  useEffect(() => {
+    if (token && activePage === 'Messages') {
+      fetchChatThreads();
+    }
+  }, [token, activePage]);
+
+  useEffect(() => {
+    if (token && activePage === 'Settings') {
+      fetchApprovalConfig();
+    }
+  }, [token, activePage]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    localStorage.setItem('dealdesk_theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
 
   // Login handler
   const handleLogin = async (e) => {
@@ -180,6 +212,46 @@ useEffect(() => {
       setInvoiceError('Unable to load invoices');
     } finally {
       setInvoiceLoading(false);
+    }
+  };
+
+  const fetchChatThreads = async () => {
+    setChatLoading(true);
+    try {
+      const data = await apiRequest('/chat/threads');
+      setChatThreads(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Fetch chat threads error:', error);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const fetchApprovalConfig = async () => {
+    setConfigLoading(true);
+    try {
+      const data = await apiRequest('/approvals/config');
+      setApprovalConfig(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Fetch approval config error:', error);
+    } finally {
+      setConfigLoading(false);
+    }
+  };
+
+  const updateApprovalConfig = async () => {
+    setConfigSaving(true);
+    try {
+      const data = await apiRequest('/approvals/config', {
+        method: 'PUT',
+        body: JSON.stringify({ bands: approvalConfig })
+      });
+      setApprovalConfig(data.bands || approvalConfig);
+      alert(data.message || 'Approval configuration updated');
+    } catch (error) {
+      alert(error.message || 'Unable to update approval configuration');
+    } finally {
+      setConfigSaving(false);
     }
   };
 
@@ -318,64 +390,25 @@ const pipelineValue = deals.reduce(
   (total, deal) => total + Number(deal.amount || 0),
   0
 );
+const filteredDeals = deals.filter((deal) => {
+  const query = searchQuery.trim().toLowerCase();
+  if (!query) return true;
+  return [deal.title, deal.customerId?.name, deal.status]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(query));
+});
  
 
 
 if (!token) {
   return (
-    <div className="login-page">
-      <div className="login-decoration login-decoration-one"></div>
-      <div className="login-decoration login-decoration-two"></div>
-
-      <div className="login-card">
-        <div className="login-brand">
-          <div className="login-logo">
-            <BriefcaseBusiness size={27} />
-          </div>
-          <h1>Deal<span>Desk.</span></h1>
-          <p>Smart sales. Simplified workflow.</p>
-        </div>
-
-        <div className="login-heading">
-          <h2>Welcome back</h2>
-          <p>Sign in to continue to your workspace.</p>
-        </div>
-
-        <form onSubmit={handleLogin} className="login-form">
-          <div className="login-field">
-            <label htmlFor="login-email">Email address</label>
-            <input
-              id="login-email"
-              type="email"
-              placeholder="Enter your email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="login-field">
-            <label htmlFor="login-password">Password</label>
-            <input
-              id="login-password"
-              type="password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-            />
-          </div>
-
-          <button type="submit" className="login-button">
-            Sign In
-          </button>
-        </form>
-
-        <div className="login-footer">
-          Secure access to your sales workspace
-        </div>
-      </div>
-    </div>
+    <LoginPage
+      email={email}
+      password={password}
+      setEmail={setEmail}
+      setPassword={setPassword}
+      onSubmit={handleLogin}
+    />
   );
 }
 
@@ -383,76 +416,36 @@ if (!token) {
 
 return (
   <div className="app-layout">
-    <aside className="sidebar">
-      <div className="brand">Deal<span>Desk.</span></div>
-
-      <div className="nav-label">Workspace</div>
-
-      {[
-        { name: 'Dashboard', icon: LayoutDashboard },
-        { name: 'Deals', icon: BriefcaseBusiness },
-        { name: 'Approvals', icon: CheckCircle },
-        { name: 'Invoices', icon: FileText },
-        { name: 'Messages', icon: MessageSquare },
-        { name: 'Notifications', icon: Bell }
-      ].map(item => {
-        const Icon = item.icon;
-
-        return (
-          <div
-            key={item.name}
-            className={`nav-item ${activePage === item.name ? 'active' : ''}`}
-            onClick={() => setActivePage(item.name)}
-          >
-            <Icon size={18} />
-            <span>{item.name}</span>
-          </div>
-        );
-      })}
-
-      {user?.permissions?.includes('config.manage') && (
-        <>
-          <div className="nav-label">Administration</div>
-          <div
-            className={`nav-item ${activePage === 'Settings' ? 'active' : ''}`}
-            onClick={() => setActivePage('Settings')}
-          >
-            <Settings size={18} />
-            <span>Settings</span>
-          </div>
-        </>
-      )}
-
-      <div style={{ flex: 1 }} />
-
-      <div className="nav-item" onClick={handleLogout}>
-        <LogOut size={18} />
-        <span>Logout</span>
-      </div>
-    </aside>
+    <Sidebar
+      activePage={activePage}
+      setActivePage={setActivePage}
+      user={user}
+      onLogout={handleLogout}
+    />
 
     <main className="main-area">
-      <header className="topbar">
-        <div className="page-title">{activePage}</div>
-
-        <div className="topbar-user">
-          <div className="avatar">
-            {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-          </div>
-          <div>
-            <div>{user?.name || 'User'}</div>
-            <small>{user?.role || 'Member'}</small>
-          </div>
-        </div>
-      </header>
+      <Topbar
+        activePage={activePage}
+        setActivePage={setActivePage}
+        user={user}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        darkMode={darkMode}
+        setDarkMode={setDarkMode}
+      />
 
       <section className="content">
         {activePage === 'Dashboard' && (
           <>
-            <div className="welcome-section">
+            <motion.div
+              className="welcome-section"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+            >
               <h2>Welcome back, {user?.name || 'User'}!</h2>
               <p>Here's what's happening with your sales workspace.</p>
-            </div>
+            </motion.div>
 
             <div className="stats-grid">
               <div className="stat-card">
@@ -553,7 +546,7 @@ return (
   <h3>All Deals</h3>
 
   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-    <span className="status-badge">{totalDeals} deals</span>
+    <span className="status-badge">{totalDeals}</span>
 
     <button
       className="primary-button"
@@ -565,116 +558,40 @@ return (
 </div>
 
 {showCreateDeal && (
-  <div style={{
-    padding: 20,
-    marginBottom: 20,
-    background: '#f8fafc',
-    border: '1px solid #e2e8f0',
-    borderRadius: 10
-  }}>
-    <h3>Create New Deal</h3>
-
-    <form
-      onSubmit={submitNewDeal}
-      style={{
-        display: 'grid',
-        gap: 12,
-        maxWidth: 500
-      }}
-    >
-      <input
-        type="text"
-        placeholder="Deal title"
-        value={newDeal.title}
-        onChange={e => setNewDeal({ ...newDeal, title: e.target.value })}
-        required
-        style={{ padding: 12 }}
-      />
-
-      <select
-        value={newDeal.customerId}
-        onChange={e => setNewDeal({ ...newDeal, customerId: e.target.value })}
-        required
-        style={{ padding: 12 }}
-      >
-        <option value="">Select customer</option>
-        {dealOptions.customers.map(customer => (
-          <option key={customer._id} value={customer._id}>
-            {customer.name}
-          </option>
-        ))}
-      </select>
-
-      <select
-        value={newDeal.productId}
-        onChange={e => setNewDeal({ ...newDeal, productId: e.target.value })}
-        required
-        style={{ padding: 12 }}
-      >
-        <option value="">Select product</option>
-        {dealOptions.products.map(product => (
-          <option key={product._id} value={product._id}>
-            {product.name} — {formatCurrency(product.price)}
-          </option>
-        ))}
-      </select>
-
-      <input
-        type="number"
-        placeholder="Deal amount"
-        min="1"
-        value={newDeal.amount}
-        onChange={e => setNewDeal({ ...newDeal, amount: e.target.value })}
-        required
-        style={{ padding: 12 }}
-      />
-
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button
-          className="primary-button"
-          type="submit"
-          disabled={createDealLoading}
-        >
-          {createDealLoading ? 'Creating...' : 'Create Deal'}
-        </button>
-
-        <button
-          className="warning-button"
-          type="button"
-          onClick={() => setShowCreateDeal(false)}
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
-  </div>
+  <CreateDealModal
+    open={showCreateDeal}
+    options={dealOptions}
+    value={newDeal}
+    onChange={setNewDeal}
+    onSubmit={submitNewDeal}
+    onClose={() => setShowCreateDeal(false)}
+    loading={createDealLoading}
+    formatCurrency={formatCurrency}
+  />
 )}
 
             {deals.length === 0 ? (
               <div className="empty-state">No deals found.</div>
             ) : (
-              <ul className="deal-list">
-                {deals.map(deal => (
-                  <li
-                    key={deal._id}
-                    className="deal-row"
-                    onClick={() => selectDeal(deal)}
-                  >
-                    <div>
-                      <div className="deal-title">{deal.title}</div>
-                      <div className="deal-meta">
-                        {deal.customerId?.name || 'Customer not available'}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="deal-amount">
-                        {formatCurrency(deal.amount)}
-                      </div>
-                      <span className="status-badge">{deal.status}</span>
-                    </div>
-                  </li>
-                ))}
+              <ul className="deal-list scroll-list">
+                {filteredDeals.length === 0 ? (
+                  <div className="empty-state">{searchQuery ? 'No matching deals found.' : 'No deals found.'}</div>
+                ) : (
+                  <ul className="deal-list scroll-list">
+                    {filteredDeals.map(deal => (
+                      <li key={deal._id} className="deal-row" onClick={() => selectDeal(deal)}>
+                        <div>
+                          <div className="deal-title">{deal.title}</div>
+                          <div className="deal-meta">{deal.customerId?.name || 'Customer not available'}</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className="deal-amount">{formatCurrency(deal.amount)}</div>
+                          <span className="status-badge">{deal.status?.replace('_', ' ')}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </ul>
             )}
 
@@ -697,53 +614,36 @@ String(user?._id || user?.id) && (
             Submit a discount request for {selectedDeal.title}.
           </p>
 
-          <form
-            onSubmit={submitDiscountRequest}
-            style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
-          >
-            <input
-              type="number"
-              min="0.01"
-              max="100"
-              step="0.01"
-              placeholder="Discount percentage"
-              value={discountPercentage}
-              onChange={e => setDiscountPercentage(e.target.value)}
-              required
-              style={{
-                padding: 12,
-                border: '1px solid #dce1eb',
-                borderRadius: 7,
-                width: 200
-              }}
-            />
-
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={discountLoading}
-            >
-              {discountLoading ? 'Submitting...' : 'Submit Discount Request'}
-            </button>
-          </form>
+          <DiscountRequestCard
+          deal={selectedDeal}
+          value={discountPercentage}
+          onChange={setDiscountPercentage}
+          onSubmit={submitDiscountRequest}
+          loading={discountLoading}
+          formatCurrency={formatCurrency}
+        />
         </div>
       )}
 
     <h3>{selectedDeal.title} — Chat</h3>
-                <div style={{
-                  border: '1px solid #e9edf4',
-                  padding: 15,
-                  minHeight: 120,
-                  maxHeight: 250,
-                  overflowY: 'auto',
-                  marginTop: 12
-                }}>
-                  {messages.map((msg, index) => (
-                    <p key={index} style={{ marginBottom: 10 }}>
-                      <strong>{msg.senderId?.name || 'User'}:</strong> {msg.message}
-                    </p>
-                  ))}
-                </div>
+                <div className="chat-messages">
+            {messages.length === 0 ? (
+              <div className="empty-state">No messages yet. Start the conversation!</div>
+            ) : (
+              messages.map((message, index) => (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  key={message._id || index}
+                  className={`message-bubble ${String(message.senderId?._id || message.senderId) === String(user?._id || user?.id) ? 'own' : ''}`}
+                >
+                  <strong>{message.senderId?.name || 'User'}</strong>
+                  <div>{message.message}</div>
+                  <small>{message.createdAt ? new Date(message.createdAt).toLocaleString() : ''}</small>
+                </motion.div>
+              ))
+            )}
+          </div>
 
                 <form
                   onSubmit={sendMessage}
@@ -910,9 +810,17 @@ String(user?._id || user?.id) && (
           </div>
         </div>
 
-        <span className={`status-badge ${invoice.status}`}>
-          {invoice.status}
-        </span>
+        <div className="invoice-actions">
+          <span className={`status-badge ${invoice.status}`}>
+            {invoice.status}
+          </span>
+          {invoice.status === 'failed' && user?.permissions?.includes('invoice.issue') && (
+            <button className="secondary-button" onClick={() => retryInvoice(invoice._id)}>Retry</button>
+          )}
+          {!['paid', 'cancelled'].includes(invoice.status) && user?.permissions?.includes('invoice.cancel') && (
+            <button className="danger-button" onClick={() => cancelInvoice(invoice._id)}>Cancel</button>
+          )}
+        </div>
       </div>
     ))}
   </div>
@@ -931,30 +839,30 @@ String(user?._id || user?.id) && (
     <div className="panel">
       <h3>Conversations</h3>
 
-      {deals.length === 0 ? (
-        <div className="empty-state">No deals available.</div>
+      {chatLoading ? (
+        <div className="empty-state">Loading conversations...</div>
+      ) : chatThreads.length === 0 ? (
+        <div className="empty-state">No conversations available.</div>
       ) : (
-        deals.map(deal => (
-          <div
-            key={deal._id}
-            className="deal-row"
-            onClick={() => selectDeal(deal)}
-            style={{
-              cursor: 'pointer',
-              background:
-                selectedDeal?._id === deal._id
-                  ? '#eff6ff'
-                  : 'transparent'
-            }}
-          >
-            <div>
-              <div className="deal-title">{deal.title}</div>
-              <div className="deal-meta">
-                {deal.customerId?.name || 'Unknown Customer'}
+        <div className="conversation-list scroll-list">
+          {chatThreads.map(thread => (
+            <button
+              key={thread.threadId}
+              className={`conversation-row ${selectedDeal?._id === thread.dealId ? 'active' : ''}`}
+              onClick={() => selectDeal({ _id: thread.dealId, title: thread.title, status: thread.status })}
+            >
+              <div className="conversation-copy">
+                <div className="deal-title">{thread.title}</div>
+                <div className="deal-meta conversation-preview">
+                  {thread.lastMessage
+                    ? `${thread.lastMessage.sender}: ${thread.lastMessage.text}`
+                    : 'Start a conversation'}
+                </div>
               </div>
-            </div>
-          </div>
-        ))
+              {thread.unread > 0 && <span className="unread-count">{thread.unread}</span>}
+            </button>
+          ))}
+        </div>
       )}
     </div>
 
@@ -972,50 +880,28 @@ String(user?._id || user?.id) && (
         </div>
       ) : (
         <>
-          <div
-            style={{
-              minHeight: 300,
-              maxHeight: 400,
-              overflowY: 'auto',
-              padding: 12
-            }}
-          >
+          <div className="chat-messages">
             {messages.length === 0 ? (
-              <div className="empty-state">
-                No messages yet. Start the conversation!
-              </div>
+              <div className="empty-state">No messages yet. Start the conversation!</div>
             ) : (
               messages.map((message, index) => (
-                <div
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
                   key={message._id || index}
-                  style={{
-                    padding: 12,
-                    marginBottom: 10,
-                    background: '#f1f5f9',
-                    borderRadius: 8
-                  }}
+                  className={`message-bubble ${String(message.senderId?._id || message.senderId) === String(user?._id || user?.id) ? 'own' : ''}`}
                 >
-                  <strong>
-                    {message.senderId?.name || 'User'}
-                  </strong>
+                  <strong>{message.senderId?.name || 'User'}</strong>
                   <div>{message.message}</div>
-                  <small>
-                    {message.createdAt
-                      ? new Date(message.createdAt).toLocaleString()
-                      : ''}
-                  </small>
-                </div>
+                  <small>{message.createdAt ? new Date(message.createdAt).toLocaleString() : ''}</small>
+                </motion.div>
               ))
             )}
           </div>
 
           <form
             onSubmit={sendMessage}
-            style={{
-              display: 'flex',
-              gap: 10,
-              marginTop: 12
-            }}
+            style={{ display: 'flex', gap: 10, marginTop: 12 }}
           >
             <input
               value={chatInput}
@@ -1028,18 +914,61 @@ String(user?._id || user?.id) && (
                 borderRadius: 7
               }}
             />
-
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={!chatInput.trim()}
-            >
+            <button className="primary-button" type="submit">
               Send
             </button>
           </form>
         </>
       )}
     </div>
+  </div>
+)}
+
+{activePage === 'Settings' && (
+  <div className="panel settings-panel">
+    <div className="panel-header">
+      <div>
+        <h3>Approval configuration</h3>
+        <p className="panel-subtitle">Changes apply to new discount requests immediately.</p>
+      </div>
+      <button className="primary-button" onClick={updateApprovalConfig} disabled={configSaving || configLoading}>
+        {configSaving ? 'Saving...' : 'Save configuration'}
+      </button>
+    </div>
+
+    {configLoading ? (
+      <div className="empty-state">Loading configuration...</div>
+    ) : (
+      <div className="config-grid">
+        {approvalConfig.map((band, index) => (
+          <div className="config-card" key={band._id || index}>
+            <div className="config-range">
+              <input
+                type="number"
+                value={band.minDiscount}
+                onChange={(e) => setApprovalConfig(prev => prev.map((item, i) => i === index ? { ...item, minDiscount: Number(e.target.value) } : item))}
+              />
+              <span>to</span>
+              <input
+                type="number"
+                value={band.maxDiscount}
+                onChange={(e) => setApprovalConfig(prev => prev.map((item, i) => i === index ? { ...item, maxDiscount: Number(e.target.value) } : item))}
+              />
+              <span>%</span>
+            </div>
+            <label>Required approver roles</label>
+            <input
+              value={(band.approverRoles || []).join(', ')}
+              onChange={(e) => setApprovalConfig(prev => prev.map((item, i) => i === index ? { ...item, approverRoles: e.target.value.split(',').map(role => role.trim()).filter(Boolean) } : item))}
+              placeholder="sales_manager, finance"
+            />
+            <div className="config-flow">
+              {(band.approverRoles || []).length === 0 ? 'Automatic approval' : band.approverRoles.join('  →  ')}
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
   </div>
 )}
 

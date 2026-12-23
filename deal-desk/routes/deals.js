@@ -14,6 +14,7 @@ const Role = require('../models/Role');
 const auth = require('../middleware/auth');
 const { guard, applyDataScope } = require('../middleware/guard');
 const { createLocalInvoice } = require('../services/dealInvoiceService');
+const { notifyApprovers, emitToUser } = require('../services/notify');
 
 
 // GET /deals/options
@@ -151,7 +152,23 @@ router.get('/:id', auth, guard('deal.view'), async (req, res) => {
             dealId: deal._id
         }).sort({ step: 1, createdAt: 1 });
 
-        return res.status(200).json({ deal, history });
+        const thread = await ChatThread.findOne({ dealId: deal._id })
+            .select('participants');
+
+        const isParticipant = Boolean(
+            thread && thread.participants.some(
+                (id) => String(id) === String(req.user._id)
+            )
+        );
+
+        return res.status(200).json({
+            deal,
+            history,
+            chat: {
+                isParticipant,
+                threadId: thread ? thread._id : null
+            }
+        });
 
     } catch (error) {
         console.error('Get deal error:', error);
@@ -168,8 +185,6 @@ router.post(
     guard('deal.edit'),
     async (req, res) => {
         try {
-            console.log('Content-Type:', req.headers['content-type']);
-console.log('Request Body:', req.body);
             const discountPercentage = Number(req.body.discountPercentage);
 
             if (
@@ -230,6 +245,14 @@ console.log('Request Body:', req.body);
                 await deal.save();
 
                 const invoice = await createLocalInvoice(deal);
+                const io = req.app.get('io');
+
+                emitToUser(io, deal.ownerId, {
+                    type: 'APPROVAL_UPDATE',
+                    message: `"${deal.title}" was approved automatically.`,
+                    dealId: deal._id,
+                    status: deal.status
+                });
 
                 return res.status(200).json({
                     message: 'Deal automatically approved',
@@ -253,19 +276,19 @@ console.log('Request Body:', req.body);
                 }))
             );
 
-            // Notify users through the existing Socket.IO connection.
             const io = req.app.get('io');
 
-            if (io) {
-                io.to(deal.branchId.toString()).emit(
-                    'system_notification',
-                    {
-                        type: 'DISCOUNT_REQUEST',
-                        message: `Discount approval required for ${deal.title}`,
-                        dealId: deal._id
-                    }
-                );
-            }
+            await notifyApprovers(
+                io,
+                approverRoles[0],
+                deal.branchId,
+                {
+                    type: 'DISCOUNT_REQUEST',
+                    message: `A ${discountPercentage}% discount on "${deal.title}" is waiting for you.`,
+                    dealId: deal._id
+                },
+                deal.ownerId
+            );
 
             return res.status(200).json({
                 message: 'Approval chain created successfully',

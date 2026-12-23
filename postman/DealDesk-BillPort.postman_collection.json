@@ -14,6 +14,7 @@
     {"key": "dealId", "value": "REPLACE_WITH_DEAL_ID"},
     {"key": "approvalId", "value": "REPLACE_WITH_APPROVAL_ID"},
     {"key": "externalId", "value": "REPLACE_WITH_EXTERNAL_ID"},
+    {"key": "invoiceId", "value": "REPLACE_WITH_INVOICE_ID"},
     {"key": "idempotencyKey", "value": "postman-test-invoice-001"}
   ],
   "item": [
@@ -164,6 +165,48 @@
               "options": {"raw": {"language": "json"}}
             },
             "url": "{{dealDeskUrl}}/approvals/{{approvalId}}/reject"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DealDesk - Chat",
+      "item": [
+        {
+          "name": "List My Threads",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/chat/threads"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DealDesk - Invoices",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/api/billing/invoices"
+          }
+        },
+        {
+          "name": "Retry Failed Invoice",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/api/billing/invoices/{{invoiceId}}/retry"
+          }
+        },
+        {
+          "name": "Cancel Invoice",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/api/billing/invoices/{{invoiceId}}/cancel"
           }
         }
       ]

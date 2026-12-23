@@ -11,10 +11,12 @@ const ProcessedWebhookEvent = require('../models/ProcessedWebhookEvent');
 const BILLPORT_URL = process.env.BILLPORT_URL || 'http://localhost:4001/billing/invoices';
 const SHARED_SECRET = process.env.BILLPORT_SHARED_SECRET;
 
-const MAX_RETRIES = 5;
-const BASE_RETRY_DELAY = 1000;
-const MAX_RETRY_DELAY = 30000;
+const MAX_RETRIES = 8;
+const BASE_RETRY_DELAY = 5000;
+const MAX_RETRY_DELAY = 60000;
 const REQUEST_TIMEOUT = 5000;
+const RECONCILE_AFTER_MS = Number(process.env.RECONCILE_AFTER_MS || 60000);
+const RECONCILE_INTERVAL_MS = Number(process.env.RECONCILE_INTERVAL_MS || 15000);
 
 const activePushes = new Set();
 
@@ -44,7 +46,7 @@ function mapBillPortStatus(status) {
     const value = String(status || '').toUpperCase();
 
     const statusMap = {
-        QUEUED: 'sent',
+        QUEUED: 'pending',
         SENT: 'sent',
         VIEWED: 'viewed',
         PAID: 'paid',
@@ -81,6 +83,10 @@ async function applyInvoiceStatus(invoice, newStatus, sequence) {
 
     if (!currentInvoice) {
         return { updated: false, reason: 'Invoice not found' };
+    }
+
+    if (currentInvoice.status === 'cancelled') {
+        return { updated: false, reason: 'Invoice cancelled' };
     }
 
     if (incomingSequence <= currentInvoice.lastSequence) {
@@ -123,8 +129,24 @@ async function applyInvoiceStatus(invoice, newStatus, sequence) {
     return {
         updated: true,
         invoice: updatedInvoice,
+        previousStatus: currentInvoice.status,
         reason: wasAlreadyPaid ? 'Already paid' : 'Status updated'
     };
+}
+
+async function notifyDealOwner(io, invoice) {
+    if (!io || !invoice) return;
+
+    const deal = await Deal.findById(invoice.dealId).select('ownerId title');
+    if (!deal) return;
+
+    io.to(String(deal.ownerId)).emit('system_notification', {
+        type: 'INVOICE_STATUS',
+        message: `Invoice for "${deal.title}" is now ${invoice.status}.`,
+        dealId: String(deal._id),
+        invoiceId: String(invoice._id),
+        status: invoice.status
+    });
 }
 
 /**
@@ -141,8 +163,13 @@ async function pushInvoiceToBillPort(invoiceId) {
     try {
         const invoice = await Invoice.findById(invoiceId);
 
-        if (!invoice || invoice.externalId || invoice.status === 'paid' ||
-            invoice.status === 'failed') {
+        if (
+            !invoice ||
+            invoice.externalId ||
+            invoice.status === 'paid' ||
+            invoice.status === 'failed' ||
+            invoice.status === 'cancelled'
+        ) {
             return;
         }
 
@@ -195,12 +222,14 @@ async function pushInvoiceToBillPort(invoiceId) {
             throw new Error('BillPort response did not contain an invoice ID');
         }
 
+        const mappedStatus = mapBillPortStatus(responseData.status) || 'pending';
+
         await Invoice.updateOne(
             { _id: invoice._id },
             {
                 $set: {
                     externalId: String(externalId),
-                    status: 'sent',
+                    status: mappedStatus,
                     nextRetryAt: null
                 }
             }
@@ -216,7 +245,12 @@ async function pushInvoiceToBillPort(invoiceId) {
     } catch (error) {
         const invoice = await Invoice.findById(invoiceId);
 
-        if (invoice && !invoice.externalId && invoice.status !== 'paid') {
+        if (
+            invoice &&
+            !invoice.externalId &&
+            invoice.status !== 'paid' &&
+            invoice.status !== 'cancelled'
+        ) {
             const retryCount = invoice.retryCount + 1;
             const terminalFailure = retryCount >= MAX_RETRIES;
 
@@ -359,11 +393,11 @@ async function processWebhookEvent(payload, rawBody, signature, io) {
                 : `ignored_${result.reason.toLowerCase().replace(/\s+/g, '_')}`
         });
 
-        if (result.updated && result.invoice.status === 'paid' && io) {
-            io.emit('invoice_paid', {
-                invoiceId: String(result.invoice._id),
-                dealId: String(result.invoice.dealId)
-            });
+        if (
+            result.updated &&
+            result.invoice.status !== result.previousStatus
+        ) {
+            await notifyDealOwner(io, result.invoice);
         }
 
         return result;
@@ -379,9 +413,12 @@ async function processWebhookEvent(payload, rawBody, signature, io) {
  * without a webhook reaching DealDesk.
  */
 async function reconcileInvoices(io) {
+    const stuckBefore = new Date(Date.now() - RECONCILE_AFTER_MS);
+
     const invoices = await Invoice.find({
         externalId: { $ne: null },
-        status: { $in: ['sent', 'viewed', 'pending'] }
+        status: { $in: ['sent', 'viewed', 'pending'] },
+        updatedAt: { $lte: stuckBefore }
     });
 
     for (const invoice of invoices) {
@@ -408,11 +445,12 @@ async function reconcileInvoices(io) {
                 sequence
             );
 
-            if (result.updated && newStatus === 'paid' && io) {
-                io.emit('invoice_paid', {
-                    invoiceId: String(invoice._id),
-                    dealId: String(invoice.dealId)
-                });
+            if (
+                result.updated &&
+                result.invoice &&
+                result.invoice.status !== result.previousStatus
+            ) {
+                await notifyDealOwner(io, result.invoice);
             }
 
             if (result.updated) {
@@ -457,12 +495,12 @@ function initReconciliationJob(io) {
         }
     }, 5000);
 
-    // Reconcile external invoice statuses every two minutes.
+    // Look for invoices that webhooks may have missed. N is RECONCILE_AFTER_MS.
     setInterval(() => {
         reconcileInvoices(io).catch(error => {
             console.error('Reconciliation job error:', error.message);
         });
-    }, 120000);
+    }, RECONCILE_INTERVAL_MS);
 }
 
 module.exports = {

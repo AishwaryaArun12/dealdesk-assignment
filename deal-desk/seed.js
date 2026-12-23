@@ -13,7 +13,9 @@ const ApprovalHistory = require('./models/ApprovalHistory');
 const ChatThread = require('./models/ChatThread');
 const ChatMessage = require('./models/ChatMessage');
 const Invoice = require('./models/Invoice');
+const Sale = require('./models/Sale');
 const IntegrationLog = require('./models/IntegrationLog');
+const ProcessedWebhookEvent = require('./models/ProcessedWebhookEvent');
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/dealdesk';
 const DEFAULT_PASSWORD = 'password123';
@@ -27,6 +29,8 @@ async function seed() {
         ChatMessage.deleteMany({}),
         ChatThread.deleteMany({}),
         Invoice.deleteMany({}),
+        Sale.deleteMany({}),
+        ProcessedWebhookEvent.deleteMany({}),
         IntegrationLog.deleteMany({}),
         ApprovalConfig.deleteMany({}),
         User.deleteMany({}),
@@ -124,13 +128,14 @@ async function seed() {
         { name: 'Analytics Add-on', price: 8000 }
     ]);
 
-    // minDiscount is inclusive. maxDiscount is the upper bound of the band.
-    // The top band uses 101 so a 100% discount still matches when max is treated as exclusive.
+    // Bands are continuous from 0 to 100.
+    // The first band is inclusive of its max. Later bands start just above the previous max.
+    // 30% therefore resolves to sales_manager then finance, with no code branch on the percentage.
     await ApprovalConfig.insertMany([
         { minDiscount: 0, maxDiscount: 10, approverRoles: [] },
         { minDiscount: 10, maxDiscount: 25, approverRoles: ['sales_manager'] },
         { minDiscount: 25, maxDiscount: 40, approverRoles: ['sales_manager', 'finance'] },
-        { minDiscount: 40, maxDiscount: 101, approverRoles: ['sales_manager', 'finance', 'admin'] }
+        { minDiscount: 40, maxDiscount: 100, approverRoles: ['sales_manager', 'finance', 'admin'] }
     ]);
 
     console.log('Seed completed successfully');

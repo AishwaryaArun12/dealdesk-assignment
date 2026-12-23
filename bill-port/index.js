@@ -2,6 +2,27 @@
 const express = require('express');
 const crypto = require('crypto');
 const cors = require('cors');
+const fs = require('fs');
+const path = require('path');
+
+function loadEnvFile() {
+    const file = path.join(__dirname, '.env');
+    if (!fs.existsSync(file)) return;
+
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const separator = trimmed.indexOf('=');
+        if (separator === -1) continue;
+        const key = trimmed.slice(0, separator).trim();
+        const value = trimmed.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
+        if (key && process.env[key] === undefined) {
+            process.env[key] = value;
+        }
+    }
+}
+
+loadEnvFile();
 
 const app = express();
 
@@ -67,7 +88,7 @@ function verifySignature(rawBody, signature) {
 function scheduleProgress(externalId) {
     const delay = Math.floor(Math.random() * 26000) + 5000;
 
-    setTimeout(() => {
+    setTimeout(async () => {
         const invoice = invoices.get(externalId);
 
         if (!invoice) return;
@@ -112,7 +133,17 @@ function scheduleProgress(externalId) {
             `Invoice ${externalId} status updated to ${nextStatus}`
         );
 
-        sendWebhook(invoice);
+        // About one in five VIEWED transitions also delivers PAID first.
+        if (nextSequence === 2 && Math.random() < 0.2) {
+            console.log('Misbehaviour: delivering PAID before VIEWED');
+            await sendWebhook({
+                externalId: invoice.externalId,
+                status: 'PAID',
+                sequence: 3
+            });
+        }
+
+        await sendWebhook(invoice);
 
         // Continue until invoice reaches a final status
         if (
@@ -125,14 +156,31 @@ function scheduleProgress(externalId) {
     }, delay);
 }
 
-// Send webhook to DealDesk
-
 // Webhook testing controls
 let webhookBlocked = false;
-const webhookRetryTimers = new Set();
 
-// Send webhook to DealDesk with retry support.
+async function postWebhook(rawBody, signature) {
+    return fetch(DEALDESK_WEBHOOK_URL, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Signature': signature
+        },
+        body: rawBody,
+        signal: AbortSignal.timeout(3000)
+    });
+}
+
+// Automatic misbehaviour from the brief:
+// 20% of webhooks are delivered twice, 10% are signed badly on the first try,
+// and a delivery that gets no answer within 3 seconds is retried.
+// Pass faithful: true for the recording controls so those scenarios stay deterministic.
 async function sendWebhook(invoice, options = {}) {
+    if (webhookBlocked) {
+        console.log('Webhook delivery blocked:', invoice.externalId);
+        return false;
+    }
+
     const webhookPayload = {
         eventId: options.eventId || crypto.randomUUID(),
         externalId: invoice.externalId,
@@ -142,14 +190,8 @@ async function sendWebhook(invoice, options = {}) {
     };
 
     const rawBody = JSON.stringify(webhookPayload);
-    const signature = generateSignature(rawBody);
-
-    if (webhookBlocked) {
-        console.log('Webhook delivery blocked:', invoice.externalId);
-        return false;
-    }
-
-    const maxAttempts = 5;
+    const goodSignature = generateSignature(rawBody);
+    const maxAttempts = options.faithful ? 1 : 4;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         if (webhookBlocked) {
@@ -157,45 +199,48 @@ async function sendWebhook(invoice, options = {}) {
             return false;
         }
 
+        const useBadSignature =
+            !options.faithful && attempt === 1 && Math.random() < 0.1;
+        const signature = useBadSignature
+            ? crypto.randomBytes(32).toString('hex')
+            : goodSignature;
+
+        if (useBadSignature) {
+            console.log('Misbehaviour: webhook signed with a bad signature');
+        }
+
         try {
-            const response = await fetch(DEALDESK_WEBHOOK_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Signature': signature
-                },
-                body: rawBody
-            });
+            const response = await postWebhook(rawBody, signature);
 
             if (response.ok) {
                 console.log(
-                    `Webhook delivered: ${invoice.externalId} | ${invoice.status}`
+                    `Webhook delivered: ${invoice.externalId} | ${invoice.status} | seq ${invoice.sequence}`
                 );
+
+                if (!options.faithful && Math.random() < 0.2) {
+                    console.log('Misbehaviour: duplicate webhook', webhookPayload.eventId);
+                    await postWebhook(rawBody, goodSignature).catch((error) => {
+                        console.error('Duplicate webhook failed:', error.message);
+                    });
+                }
+
                 return true;
             }
 
-            console.log(
-                `Webhook attempt ${attempt} failed: HTTP ${response.status}`
-            );
-
+            console.log(`Webhook attempt ${attempt} failed: HTTP ${response.status}`);
         } catch (error) {
             console.error(
-                `Webhook attempt ${attempt} error:`,
+                `Webhook attempt ${attempt} got no answer within 3s:`,
                 error.message
             );
         }
 
         if (attempt < maxAttempts) {
-            const delay = Math.min(1000 * (2 ** (attempt - 1)), 16000);
-
-            await new Promise(resolve => setTimeout(resolve, delay));
+            await new Promise((resolve) => setTimeout(resolve, 1000));
         }
     }
 
-    console.error(
-        `Webhook delivery exhausted for ${invoice.externalId}`
-    );
-
+    console.error(`Webhook delivery exhausted for ${invoice.externalId}`);
     return false;
 }
 
@@ -364,7 +409,7 @@ app.post('/admin/webhooks/:externalId/replay', async (req, res) => {
     const eventId = crypto.randomUUID();
 
     for (let i = 0; i < deliveries; i++) {
-        await sendWebhook(invoice, { eventId });
+        await sendWebhook(invoice, { eventId, faithful: true });
     }
 
     res.json({
@@ -390,7 +435,7 @@ app.post('/admin/webhooks/:externalId/out-of-order', async (req, res) => {
         sequence: Math.max(0, invoice.sequence - 1)
     };
 
-    await sendWebhook(olderInvoice);
+    await sendWebhook(olderInvoice, { faithful: true });
 
     res.json({
         success: true,

@@ -3,19 +3,40 @@ const User = require('../models/User');
 const ChatThread = require('../models/ChatThread');
 const ChatMessage = require('../models/ChatMessage');
 const Deal = require('../models/Deal');
+const { applyDataScope } = require('../middleware/guard');
+
+function hasPermission(user, permission) {
+    const permissions = user?.roleId?.permissions;
+    return Array.isArray(permissions) && permissions.includes(permission);
+}
+
+function isParticipant(thread, userId) {
+    return thread.participants.some((id) => String(id) === String(userId));
+}
+
+async function markThreadRead(threadId, userId) {
+    await ChatMessage.updateMany(
+        { threadId, readBy: { $nin: [userId] } },
+        { $addToSet: { readBy: userId } }
+    );
+}
 
 function initSocket(io) {
-    // 1. Authenticate socket connection at the handshake stage using JWT
     io.use(async (socket, next) => {
         try {
-            const token = socket.handshake.auth.token || socket.handshake.headers.authorization?.split(' ')[1];
+            const header = socket.handshake.headers.authorization;
+            const token = socket.handshake.auth?.token ||
+                (header && header.startsWith('Bearer ') ? header.split(' ')[1] : null);
+
             if (!token) {
                 return next(new Error('Authentication error: Token missing'));
             }
 
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
             const userId = decoded.id || decoded.userId || decoded.sub;
-            const user = await User.findById(userId).populate('roleId');
+            const user = await User.findById(userId)
+                .populate('roleId')
+                .populate('branchId');
 
             if (!user) {
                 return next(new Error('Authentication error: User not found'));
@@ -30,84 +51,98 @@ function initSocket(io) {
 
     io.on('connection', async (socket) => {
         const userId = socket.user._id;
-        console.log(`User connected to socket: ${socket.user.name} (${userId})`);
-        
-        socket.join(userId.toString());             // Personal room for notifications
-        socket.join(socket.user.branchId.toString()); // Branch room
-        // Automatically join rooms for all chat threads this user participates in
+
+        socket.join(String(userId));
+
         try {
             const threads = await ChatThread.find({ participants: userId });
-            threads.forEach(thread => {
-                socket.join(thread._id.toString());
-            });
+            threads.forEach((thread) => socket.join(String(thread._id)));
         } catch (err) {
             console.error('Error joining threads on connect:', err);
         }
 
-        // Handle joining a specific deal thread (ensuring participant check)
         socket.on('join_thread', async ({ dealId }) => {
             try {
-                let thread = await ChatThread.findOne({ dealId });
-                if (!thread) {
-                    // Create thread if it doesn't exist (Owner + Manager/Participants)
-                    const deal = await Deal.findById(dealId);
-                    if (!deal) return socket.emit('error', { message: 'Deal not found' });
-                    
-                    thread = await ChatThread.create({
-                        dealId,
-                        participants: [deal.ownerId] // Owner is initial participant
+                const thread = await ChatThread.findOne({ dealId });
+
+                if (!thread || !isParticipant(thread, userId)) {
+                    return socket.emit('error', {
+                        message: 'You are not a participant in this thread'
                     });
                 }
 
-                // If user is not yet a participant, add them (anyone who comments/joins becomes a participant)
-                if (!thread.participants.includes(userId)) {
-                    thread.participants.push(userId);
-                    await thread.save();
-                }
+                socket.join(String(thread._id));
+                await markThreadRead(thread._id, userId);
 
-                socket.join(thread._id.toString());
-                const history = await ChatMessage.find({
-                    threadId: thread._id
-                })
-                .populate('senderId', 'name email')
-                .sort({ createdAt: 1 });
-                
-                socket.emit('message_history', {
-                    dealId,
-                    messages: history
-                });
+                const history = await ChatMessage.find({ threadId: thread._id })
+                    .populate('senderId', 'name email')
+                    .sort({ createdAt: 1 });
+
+                socket.emit('message_history', { dealId, messages: history });
                 socket.emit('joined_thread', { threadId: thread._id, dealId });
             } catch (err) {
                 socket.emit('error', { message: 'Failed to join thread' });
             }
         });
 
-        // Handle sending a chat message
+        socket.on('mark_read', async ({ dealId }) => {
+            try {
+                const thread = await ChatThread.findOne({ dealId });
+                if (!thread || !isParticipant(thread, userId)) return;
+                await markThreadRead(thread._id, userId);
+            } catch (err) {
+                socket.emit('error', { message: 'Failed to mark messages read' });
+            }
+        });
+
         socket.on('send_message', async ({ dealId, message }) => {
             try {
+                const text = String(message || '').trim();
+                if (!text) {
+                    return socket.emit('error', { message: 'Message is empty' });
+                }
+
+                if (!hasPermission(socket.user, 'chat.send')) {
+                    return socket.emit('error', { message: 'You cannot send messages' });
+                }
+
                 let thread = await ChatThread.findOne({ dealId });
                 if (!thread) {
                     return socket.emit('error', { message: 'Thread not found' });
                 }
 
-                // Ensure sender is a participant
-                if (!thread.participants.includes(userId)) {
+                if (!isParticipant(thread, userId)) {
+                    const deal = await Deal.findOne(
+                        applyDataScope({ user: socket.user }, { _id: dealId })
+                    );
+
+                    if (!deal) {
+                        return socket.emit('error', {
+                            message: 'You are not a participant in this thread'
+                        });
+                    }
+
                     thread.participants.push(userId);
                     await thread.save();
+                    socket.join(String(thread._id));
                 }
 
-                // Save message to database
                 const chatMessage = await ChatMessage.create({
                     threadId: thread._id,
                     senderId: userId,
-                    message,
+                    message: text,
                     readBy: [userId]
                 });
 
-                const populatedMessage = await ChatMessage.findById(chatMessage._id).populate('senderId', 'name email');
+                await ChatThread.updateOne(
+                    { _id: thread._id },
+                    { $currentDate: { updatedAt: true } }
+                );
 
-                // Deliver live into the specific room (no broadcasting to all)
-                io.to(thread._id.toString()).emit('new_message', {
+                const populatedMessage = await ChatMessage.findById(chatMessage._id)
+                    .populate('senderId', 'name email');
+
+                io.to(String(thread._id)).emit('new_message', {
                     threadId: thread._id,
                     dealId,
                     message: populatedMessage
@@ -115,10 +150,6 @@ function initSocket(io) {
             } catch (err) {
                 socket.emit('error', { message: 'Failed to send message' });
             }
-        });
-
-        socket.on('disconnect', () => {
-            console.log(`User disconnected: ${socket.user.name}`);
         });
     });
 }

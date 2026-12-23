@@ -10,9 +10,17 @@ const Role = require('../models/Role');
 const auth = require('../middleware/auth');
 const { guard, applyDataScope } = require('../middleware/guard');
 const { createLocalInvoice } = require('../services/dealInvoiceService');
+const { notifyApprovers, emitToUser } = require('../services/notify');
 
 function getRoleName(user) {
     return user?.roleId?.name || null;
+}
+
+function sameId(left, right) {
+    const a = left && left._id ? left._id : left;
+    const b = right && right._id ? right._id : right;
+    if (!a || !b) return false;
+    return String(a) === String(b);
 }
 
 // Get the latest event for every approval step.
@@ -213,9 +221,7 @@ router.get(
                     continue;
                 }
 
-                if (
-                    deal.ownerId.toString() === req.user._id.toString()
-                ) {
+                if (sameId(deal.ownerId, req.user._id)) {
                     continue;
                 }
 
@@ -317,9 +323,7 @@ router.post(
                 });
             }
 
-            if (
-                deal.ownerId.toString() === req.user._id.toString()
-            ) {
+            if (sameId(deal.ownerId, req.user._id)) {
                 return res.status(403).json({
                     error: 'Self-approval is not allowed'
                 });
@@ -376,18 +380,33 @@ router.post(
 
             const io = req.app.get('io');
 
-            if (io) {
-                io.to(deal.ownerId.toString()).emit(
-                    'system_notification',
-                    {
-                        type: 'APPROVAL_UPDATE',
-                        message: allApproved
-                            ? `Your deal "${deal.title}" was approved.`
-                            : `An approval step for "${deal.title}" was approved.`,
-                        dealId: deal._id,
-                        status: deal.status
-                    }
+            emitToUser(io, deal.ownerId, {
+                type: 'APPROVAL_UPDATE',
+                message: allApproved
+                    ? `Your deal "${deal.title}" was approved.`
+                    : `An approval step for "${deal.title}" was approved.`,
+                dealId: deal._id,
+                status: deal.status
+            });
+
+            if (!allApproved) {
+                const nextStep = updatedEvents.find(
+                    (event) => event.action === 'pending'
                 );
+
+                if (nextStep) {
+                    await notifyApprovers(
+                        io,
+                        nextStep.approverRole,
+                        deal.branchId,
+                        {
+                            type: 'DISCOUNT_REQUEST',
+                            message: `"${deal.title}" is ready for your approval.`,
+                            dealId: deal._id
+                        },
+                        deal.ownerId
+                    );
+                }
             }
 
             return res.json({
@@ -461,9 +480,7 @@ router.post(
                 });
             }
 
-            if (
-                deal.ownerId.toString() === req.user._id.toString()
-            ) {
+            if (sameId(deal.ownerId, req.user._id)) {
                 return res.status(403).json({
                     error: 'Self-rejection is not allowed'
                 });
@@ -502,7 +519,7 @@ router.post(
             // Cancel every remaining pending step without
             // modifying or deleting previous history.
             for (const event of latestEvents) {
-                if (event.action === 'pending') {
+                if (event.action === 'pending' && event.step !== pendingEvent.step) {
                     await ApprovalHistory.create({
                         dealId: deal._id,
                         step: event.step,
@@ -518,20 +535,13 @@ router.post(
             deal.discountPercentage = 0;
             await deal.save();
 
-            const io = req.app.get('io');
-
-            if (io) {
-                io.to(deal.ownerId.toString()).emit(
-                    'system_notification',
-                    {
-                        type: 'APPROVAL_UPDATE',
-                        message: `Your discount request for "${deal.title}" was rejected.`,
-                        dealId: deal._id,
-                        status: deal.status,
-                        remarks: req.body?.remarks || 'Rejected'
-                    }
-                );
-            }
+            emitToUser(req.app.get('io'), deal.ownerId, {
+                type: 'APPROVAL_UPDATE',
+                message: `Your discount request for "${deal.title}" was rejected.`,
+                dealId: deal._id,
+                status: deal.status,
+                remarks: req.body?.remarks || 'Rejected'
+            });
 
             return res.json({
                 message: 'Discount request rejected. Deal returned to open.',
