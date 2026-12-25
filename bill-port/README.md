@@ -30,9 +30,10 @@ Create a `.env` file:
 PORT=4001
 SHARED_SECRET=replace_with_shared_secret
 DEALDESK_WEBHOOK_URL=http://localhost:4000/api/billing/webhook
+BILLPORT_FINAL_STATUS=PAID
 ```
 
-The `SHARED_SECRET` must match DealDesk's `BILLPORT_SHARED_SECRET`.
+The `SHARED_SECRET` must match DealDesk's `BILLPORT_SHARED_SECRET`. `BILLPORT_FINAL_STATUS` defaults to `PAID`; set it to `FAILED` when you deliberately want to exercise the failed invoice status.
 
 ## Start Service
 
@@ -86,10 +87,15 @@ Webhook requests are signed using HMAC SHA-256.
 
 The service includes administrative webhook testing endpoints for simulating:
 
+- Billing unavailable/available to exercise DealDesk's outbound retry worker
 - Webhook blocking
 - Webhook recovery
 - Duplicate webhook delivery
 - Out-of-order webhook delivery
+- Tampered webhook bodies
+- Current fault-control status
+
+Finance and admin users can run these controls from DealDesk's Acceptance Lab. The web client uses `VITE_BILLPORT_URL` (default `http://localhost:4001`).
 
 These development endpoints should not be exposed publicly in production.
 

@@ -240,21 +240,25 @@ router.get(
                     continue;
                 }
 
-                // A step is actionable only after the previous
-                // step has been approved.
+                // Show all steps assigned to this user, including later
+                // steps blocked by an earlier approver. The decision route
+                // remains authoritative and returns 409 for a blocked step.
+                let blockedByStep = null;
                 if (step.step > 1) {
                     const previousStep = latestEvents.find(
                         (event) => event.step === step.step - 1
                     );
 
                     if (!previousStep || previousStep.action !== 'approved') {
-                        continue;
+                        blockedByStep = step.step - 1;
                     }
                 }
 
                 result.push({
                     approval: step,
-                    deal
+                    deal,
+                    canAct: blockedByStep === null,
+                    blockedByStep
                 });
             }
 
@@ -554,5 +558,46 @@ router.post(
         }
     }
 );
+
+// Admin role/permission management. Permissions and scopes are data, so new
+// role names can be added without changing authorization code.
+router.get('/roles', auth, guard('config.manage'), async (req, res) => {
+    try {
+        return res.json(await Role.find({}).sort({ name: 1 }));
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+router.put('/roles', auth, guard('config.manage'), async (req, res) => {
+    try {
+        const { roles } = req.body;
+        const allowedPermissions = [
+            'deal.view', 'deal.edit', 'discount.approve', 'invoice.issue',
+            'invoice.cancel', 'chat.send', 'config.manage'
+        ];
+        if (!Array.isArray(roles) || roles.length === 0) {
+            return res.status(400).json({ error: 'roles must be a non-empty array' });
+        }
+        const names = new Set();
+        for (const role of roles) {
+            if (!/^[a-z][a-z0-9_]{1,39}$/.test(role.name || '') || names.has(role.name)) {
+                return res.status(400).json({ error: 'Role names must be unique lowercase identifiers' });
+            }
+            if (!['own', 'branch', 'all'].includes(role.dataScope) || !Array.isArray(role.permissions) || role.permissions.some(permission => !allowedPermissions.includes(permission))) {
+                return res.status(400).json({ error: `Invalid scope or permission for ${role.name}` });
+            }
+            names.add(role.name);
+        }
+        const saved = await Promise.all(roles.map(role => Role.findOneAndUpdate(
+            { name: role.name },
+            { $set: { permissions: [...new Set(role.permissions)], dataScope: role.dataScope } },
+            { upsert: true, new: true, runValidators: true }
+        )));
+        return res.json({ message: 'Roles and permissions saved', roles: saved });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+});
 
 module.exports = router;

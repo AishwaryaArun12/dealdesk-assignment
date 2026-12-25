@@ -25,6 +25,7 @@ function loadEnvFile() {
 loadEnvFile();
 
 const app = express();
+let billingAvailable = true;
 
 app.use(cors());
 
@@ -42,6 +43,10 @@ const SHARED_SECRET =
     const DEALDESK_WEBHOOK_URL =
     process.env.DEALDESK_WEBHOOK_URL ||
     'http://localhost:4000/api/billing/webhook';
+const FINAL_BILLING_STATUS =
+    String(process.env.BILLPORT_FINAL_STATUS || 'PAID').toUpperCase() === 'FAILED'
+        ? 'FAILED'
+        : 'PAID';
 
 
 // In-memory databases
@@ -115,9 +120,7 @@ function scheduleProgress(externalId) {
                 break;
 
             case 'VIEWED':
-                nextStatus = Math.random() > 0.2
-                    ? 'PAID'
-                    : 'FAILED';
+                nextStatus = FINAL_BILLING_STATUS;
                 nextSequence = 3;
                 break;
 
@@ -158,6 +161,18 @@ function scheduleProgress(externalId) {
 
 // Webhook testing controls
 let webhookBlocked = false;
+
+app.get('/admin/status', (req, res) => {
+    res.json({ billingAvailable, webhookBlocked });
+});
+
+app.post('/admin/billing/availability', (req, res) => {
+    if (typeof req.body?.available !== 'boolean') {
+        return res.status(400).json({ error: 'available must be a boolean' });
+    }
+    billingAvailable = req.body.available;
+    return res.json({ success: true, billingAvailable });
+});
 
 async function postWebhook(rawBody, signature) {
     return fetch(DEALDESK_WEBHOOK_URL, {
@@ -248,6 +263,12 @@ async function sendWebhook(invoice, options = {}) {
 // 1. POST /billing/invoices
 app.post('/billing/invoices', async (req, res) => {
     try {
+        if (!billingAvailable) {
+            return res.status(503).json({
+                error: 'BillPort billing is unavailable (acceptance test control)'
+            });
+        }
+
         const idempotencyKey =
             req.headers['idempotency-key'];
 
@@ -416,6 +437,29 @@ app.post('/admin/webhooks/:externalId/replay', async (req, res) => {
         success: true,
         eventId,
         deliveries
+    });
+});
+
+// Deterministically send a well-formed body with a signature for different bytes.
+app.post('/admin/webhooks/:externalId/tampered', async (req, res) => {
+    const invoice = invoices.get(req.params.externalId);
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+
+    const payload = {
+        eventId: crypto.randomUUID(),
+        externalId: invoice.externalId,
+        status: 'PAID',
+        sequence: invoice.sequence + 1,
+        occurredAt: new Date().toISOString()
+    };
+    const signedBody = JSON.stringify(payload);
+    const tamperedBody = JSON.stringify({ ...payload, status: 'FAILED' });
+    const response = await postWebhook(tamperedBody, generateSignature(signedBody));
+    return res.json({
+        attempted: true,
+        webhookStatus: response.status,
+        rejected: response.status === 401,
+        response: await response.json().catch(() => ({}))
     });
 });
 

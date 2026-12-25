@@ -4,6 +4,7 @@ const router = express.Router();
 
 const Invoice = require('../models/Invoice');
 const Deal = require('../models/Deal');
+const IntegrationLog = require('../models/IntegrationLog');
 
 const auth = require('../middleware/auth');
 const { guard, applyDataScope } = require('../middleware/guard');
@@ -11,8 +12,25 @@ const { guard, applyDataScope } = require('../middleware/guard');
 const {
     processWebhookEvent,
     verifyWebhookSignature,
-    pushInvoiceToBillPort
+    pushInvoiceToBillPort,
+    getIntegrationSettings
 } = require('../services/invoiceService');
+
+// Finance can inspect the integration audit trail when a push or webhook fails.
+router.get('/integration-logs', auth, guard('invoice.issue'), async (req, res) => {
+    try {
+        const logs = await IntegrationLog.find({})
+            .sort({ createdAt: -1 })
+            .limit(200);
+        return res.json(logs);
+    } catch (error) {
+        return res.status(500).json({ error: 'Unable to load integration logs' });
+    }
+});
+
+router.get('/integration-status', auth, guard('invoice.issue'), (req, res) => {
+    return res.json(getIntegrationSettings());
+});
 
 async function findInvoiceInScope(req, id) {
     const invoice = await Invoice.findById(id);

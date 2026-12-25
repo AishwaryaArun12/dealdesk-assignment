@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { RefreshCw, RotateCcw, Ban, ExternalLink, ReceiptText, CircleDollarSign, Clock3, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, RotateCcw, Ban, ExternalLink, ReceiptText, CircleDollarSign, Clock3, CheckCircle2, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 const statusMeta = {
@@ -11,9 +11,19 @@ const statusMeta = {
   cancelled: { label: 'Cancelled', icon: Ban, color: 'gray' }
 };
 
-export default function InvoicesPage({ invoices, loading, user, onRefresh, onRetry, onCancel, money }) {
+export default function InvoicesPage({ invoices, integrationLogs = [], loading, user, onRefresh, onRetry, onCancel, money }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [retryingInvoiceId, setRetryingInvoiceId] = useState(null);
+
+  async function retryInvoice(invoiceId) {
+    setRetryingInvoiceId(invoiceId);
+    try {
+      await onRetry(invoiceId);
+    } finally {
+      setRetryingInvoiceId(null);
+    }
+  }
 
   const filtered = useMemo(() => invoices.filter((invoice) => {
     const matchesFilter = filter === 'all' || invoice.status === filter;
@@ -32,7 +42,7 @@ export default function InvoicesPage({ invoices, loading, user, onRefresh, onRet
     <div className="invoices-page">
       <div className="invoice-heading-row">
         <div><span className="eyebrow">Billing workspace</span><h2>Invoices</h2><p>Monitor BillPort sync status and external delivery.</p></div>
-        <button className="secondary-button refresh-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spinning' : ''} /> Refresh</button>
+        <button className="secondary-button refresh-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spinning' : ''} />{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
 
       <div className="invoice-stats">
@@ -48,10 +58,14 @@ export default function InvoicesPage({ invoices, loading, user, onRefresh, onRet
             <button key={status} className={filter === status ? 'active' : ''} onClick={() => setFilter(status)}>{status === 'all' ? 'All' : status}</button>
           ))}
         </div>
-        <input className="invoice-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search deal, customer or external ID" />
+        <label className="invoice-search-wrap">
+          <Search size={17} aria-hidden="true" />
+          <input className="invoice-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search invoices" aria-label="Search invoices by deal, customer, or external ID" />
+          {query && <button type="button" className="invoice-search-clear" onClick={() => setQuery('')} aria-label="Clear invoice search"><X size={15} /></button>}
+        </label>
       </div>
 
-      {loading ? <div className="invoice-loading"><RefreshCw size={22} className="spinning" /><span>Loading invoices...</span></div> : filtered.length === 0 ? <div className="empty-state invoice-empty"><ReceiptText size={28} /><strong>No invoices found</strong><span>Try another status or search term.</span></div> : (
+      {loading && invoices.length === 0 ? <div className="invoice-loading"><RefreshCw size={22} className="spinning" /><span>Loading invoices...</span></div> : filtered.length === 0 ? <div className="empty-state invoice-empty"><ReceiptText size={28} /><strong>No invoices found</strong><span>Try another status or search term.</span></div> : (
         <div className="invoice-list scroll-list">
           {filtered.map((invoice, index) => {
             const meta = statusMeta[invoice.status] || statusMeta.pending;
@@ -65,14 +79,16 @@ export default function InvoicesPage({ invoices, loading, user, onRefresh, onRet
                 <div className="invoice-card-value"><span>Invoice amount</span><strong>{money(invoice.dealId?.amount || 0)}</strong>{invoice.discountPercentage != null && <small>{invoice.dealId?.discountPercentage || 0}% discount</small>}</div>
                 <div className="invoice-card-actions">
                   {invoice.externalId && <code title="BillPort external ID">{invoice.externalId}</code>}
-                  {invoice.status === 'failed' && user?.permissions?.includes('invoice.issue') && <button className="secondary-button" onClick={() => onRetry(invoice._id)}><RotateCcw size={15} /> Retry</button>}
-                  {!['paid', 'cancelled'].includes(invoice.status) && user?.permissions?.includes('invoice.cancel') && <button className="danger-button" onClick={() => onCancel(invoice._id)}><Ban size={15} /> Cancel</button>}
+                  {invoice.status === 'failed' && !invoice.externalId && user?.permissions?.includes('invoice.issue') && <button className="secondary-button" onClick={() => retryInvoice(invoice._id)} disabled={retryingInvoiceId !== null} aria-live="polite">{retryingInvoiceId === invoice._id ? <RefreshCw size={15} className="spinning" /> : <RotateCcw size={15} />}{retryingInvoiceId === invoice._id ? 'Retrying…' : 'Retry'}</button>}
+                  {!['paid', 'cancelled'].includes(invoice.status) && user?.permissions?.includes('invoice.cancel') && <button className="danger-button" onClick={() => onCancel(invoice)}><Ban size={15} /> Cancel</button>}
                 </div>
               </motion.article>
             );
           })}
         </div>
       )}
+
+      {user?.permissions?.includes('invoice.issue') && <section className="panel" style={{ marginTop: 20 }}><div className="panel-header"><div><h3>Integration activity</h3><p className="panel-subtitle">Latest outbound attempts and inbound webhook events.</p></div><span className="status-badge">{integrationLogs.length} entries</span></div>{integrationLogs.length === 0 ? <div className="empty-state">No integration events recorded yet.</div> : <div className="scroll-list">{integrationLogs.map((log) => <article className="deal-row" key={log._id}><div><strong>{log.direction} · {log.outcome}</strong><div className="deal-meta">{log.endpoint}</div><details><summary>Payload and response</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify({ payload: log.payload, response: log.response }, null, 2)}</pre></details></div><time className="deal-meta">{new Date(log.createdAt).toLocaleString()}</time></article>)}</div>}</section>}
     </div>
   );
 }

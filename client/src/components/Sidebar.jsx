@@ -1,10 +1,11 @@
-import { LayoutDashboard, BriefcaseBusiness, FileText, CheckCircle, Bell, MessageSquare, Settings, LogOut } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, FileText, CheckCircle, Bell, MessageSquare, Settings, LogOut, FlaskConical } from 'lucide-react';
 
 export default function Sidebar({ activePage, setActivePage, user, onLogout }) {
   const items = [
     ['Dashboard', LayoutDashboard], ['Deals', BriefcaseBusiness], ['Approvals', CheckCircle],
     ['Invoices', FileText], ['Messages', MessageSquare], ['Notifications', Bell]
-  ];
+  ].filter(([name]) => name !== 'Approvals' || user?.permissions?.includes('discount.approve'));
+  items.push(['Acceptance Lab', FlaskConical]);
 
   return (
     <aside className="sidebar">

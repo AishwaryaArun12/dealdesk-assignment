@@ -75,10 +75,34 @@
           }
         },
         {
+          "name": "Get Deal Creation Options",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/deals/options"
+          }
+        },
+        {
           "name": "Get Deal",
           "request": {
             "method": "GET",
             "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/deals/{{dealId}}"
+          }
+        },
+        {
+          "name": "Edit Deal",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"},
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Updated Deal\",\"customerId\":\"{{customerId}}\",\"productId\":\"{{productId}}\",\"amount\":12000}",
+              "options": {"raw": {"language": "json"}}
+            },
             "url": "{{dealDeskUrl}}/deals/{{dealId}}"
           }
         },
@@ -103,6 +127,30 @@
     {
       "name": "DealDesk - Approvals",
       "item": [
+        {
+          "name": "List Roles",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/approvals/roles"
+          }
+        },
+        {
+          "name": "Update Roles and Permissions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"},
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roles\":[{\"name\":\"sales_exec\",\"permissions\":[\"deal.view\",\"deal.edit\",\"chat.send\"],\"dataScope\":\"own\"}]}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": "{{dealDeskUrl}}/approvals/roles"
+          }
+        },
         {
           "name": "Get Approval Configuration",
           "request": {
@@ -191,6 +239,22 @@
             "method": "GET",
             "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
             "url": "{{dealDeskUrl}}/api/billing/invoices"
+          }
+        },
+        {
+          "name": "List Integration Logs",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/api/billing/integration-logs"
+          }
+        },
+        {
+          "name": "Get Integration Settings",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{dealDeskUrl}}/api/billing/integration-status"
           }
         },
         {
@@ -303,6 +367,28 @@
       "name": "BillPort - Webhook Test Controls",
       "item": [
         {
+          "name": "Read Acceptance Test Status",
+          "request": {"method": "GET", "url": "{{billPortUrl}}/admin/status"}
+        },
+        {
+          "name": "Set Billing Offline",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"available\":false}", "options": {"raw": {"language": "json"}}},
+            "url": "{{billPortUrl}}/admin/billing/availability"
+          }
+        },
+        {
+          "name": "Restore Billing",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"available\":true}", "options": {"raw": {"language": "json"}}},
+            "url": "{{billPortUrl}}/admin/billing/availability"
+          }
+        },
+        {
           "name": "Block Webhooks",
           "request": {
             "method": "POST",
@@ -327,6 +413,13 @@
               "options": {"raw": {"language": "json"}}
             },
             "url": "{{billPortUrl}}/admin/webhooks/{{externalId}}/replay"
+          }
+        },
+        {
+          "name": "Send Tampered Webhook",
+          "request": {
+            "method": "POST",
+            "url": "{{billPortUrl}}/admin/webhooks/{{externalId}}/tampered"
           }
         },
         {

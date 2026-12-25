@@ -1,10 +1,21 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Building2, Package, IndianRupee, X } from 'lucide-react';
 
-export default function CreateDealModal({ open, options, value, onChange, onSubmit, onClose, loading, formatCurrency }) {
+export default function CreateDealModal({ open, options, value, onChange, onSubmit, onClose, loading, formatCurrency, editing = false }) {
   const selectedProduct = options.products.find((product) => product._id === value.productId);
 
-  return (
+  useEffect(() => {
+    if (!open) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  return createPortal((
     <AnimatePresence>
       {open && (
         <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -12,15 +23,15 @@ export default function CreateDealModal({ open, options, value, onChange, onSubm
             className="modal-card create-deal-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Create new deal"
+            aria-label={editing ? 'Edit deal' : 'Create new deal'}
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
           >
             <div className="modal-header">
               <div>
-                <span className="eyebrow">New opportunity</span>
-                <h2>Create a deal</h2>
+                <span className="eyebrow">{editing ? 'Update opportunity' : 'New opportunity'}</span>
+                <h2>{editing ? 'Edit deal' : 'Create a deal'}</h2>
                 <p>Set up the customer, product, and value.</p>
               </div>
               <button className="icon-button" type="button" onClick={onClose} aria-label="Close">
@@ -96,7 +107,7 @@ export default function CreateDealModal({ open, options, value, onChange, onSubm
               <div className="modal-actions form-field-full">
                 <button className="secondary-button" type="button" onClick={onClose}>Cancel</button>
                 <button className="primary-button" type="submit" disabled={loading}>
-                  {loading ? 'Creating deal...' : 'Create deal'}
+                  {loading ? (editing ? 'Saving deal...' : 'Creating deal...') : (editing ? 'Save changes' : 'Create deal')}
                 </button>
               </div>
             </form>
@@ -104,5 +115,5 @@ export default function CreateDealModal({ open, options, value, onChange, onSubm
         </motion.div>
       )}
     </AnimatePresence>
-  );
+  ), document.body);
 }

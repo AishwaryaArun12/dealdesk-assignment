@@ -176,6 +176,34 @@ router.get('/:id', auth, guard('deal.view'), async (req, res) => {
     }
 });
 
+// Update a deal only when it falls within the caller's database scope.
+router.put('/:id', auth, guard('deal.edit'), async (req, res) => {
+    try {
+        const deal = await Deal.findOne(applyDataScope(req, { _id: req.params.id }));
+        if (!deal) return res.status(404).json({ error: 'Deal not found' });
+        if (deal.status !== 'open') return res.status(409).json({ error: 'Only open deals can be edited' });
+
+        const { title, customerId, productId, amount } = req.body;
+        if (!title?.trim() || !customerId || !productId || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+            return res.status(400).json({ error: 'title, customerId, productId and a positive amount are required' });
+        }
+        const [customer, product] = await Promise.all([
+            Customer.exists({ _id: customerId }),
+            Product.exists({ _id: productId })
+        ]);
+        if (!customer || !product) return res.status(400).json({ error: 'Customer or product was not found' });
+
+        deal.title = title.trim();
+        deal.customerId = customerId;
+        deal.productId = productId;
+        deal.amount = Number(amount);
+        await deal.save();
+        return res.json({ message: 'Deal updated successfully', deal });
+    } catch (error) {
+        return res.status(500).json({ error: 'Unable to update deal' });
+    }
+});
+
 
 // POST /deals/:id/discount-request
 // Build approval chain dynamically from database configuration.

@@ -507,5 +507,11 @@ module.exports = {
     pushInvoiceToBillPort,
     processWebhookEvent,
     initReconciliationJob,
-    verifyWebhookSignature
+    verifyWebhookSignature,
+    getIntegrationSettings: () => ({
+        reconcileAfterMs: RECONCILE_AFTER_MS,
+        reconcileIntervalMs: RECONCILE_INTERVAL_MS,
+        maxRetries: MAX_RETRIES,
+        requestTimeoutMs: REQUEST_TIMEOUT
+    })
 };
