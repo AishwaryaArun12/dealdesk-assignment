@@ -11,6 +11,19 @@ const auth = require('../middleware/auth');
 const { guard, applyDataScope } = require('../middleware/guard');
 const { createLocalInvoice } = require('../services/dealInvoiceService');
 const { notifyApprovers, emitToUser } = require('../services/notify');
+const AppError = require('../utils/appError');
+
+function forwardApprovalError(error, next) {
+    if (error?.name === 'CastError' || error?.name === 'ValidationError') {
+        return next(new AppError({
+            statusCode: 400,
+            publicMessage: 'Invalid approval request.',
+            code: 'INVALID_APPROVAL_REQUEST'
+        }));
+    }
+
+    return next(error);
+}
 
 function getRoleName(user) {
     return user?.roleId?.name || null;
@@ -51,16 +64,14 @@ router.get(
     '/config',
     auth,
     guard('config.manage'),
-    async (req, res) => {
+    async (req, res, next) => {
         try {
             const bands = await ApprovalConfig.find({})
                 .sort({ minDiscount: 1 });
 
             return res.json(bands);
         } catch (error) {
-            return res.status(500).json({
-                error: error.message
-            });
+            return forwardApprovalError(error, next);
         }
     }
 );
@@ -74,7 +85,7 @@ router.put(
     '/config',
     auth,
     guard('config.manage'),
-    async (req, res) => {
+    async (req, res, next) => {
         try {
             const { bands } = req.body;
 
@@ -164,9 +175,7 @@ router.put(
                 bands: savedBands
             });
         } catch (error) {
-            return res.status(500).json({
-                error: error.message
-            });
+            return forwardApprovalError(error, next);
         }
     }
 );
@@ -180,7 +189,7 @@ router.get(
     '/pending',
     auth,
     guard('discount.approve'),
-    async (req, res) => {
+    async (req, res, next) => {
         try {
             const roleName = getRoleName(req.user);
 
@@ -264,9 +273,7 @@ router.get(
 
             return res.json(result);
         } catch (error) {
-            return res.status(500).json({
-                error: error.message
-            });
+            return forwardApprovalError(error, next);
         }
     }
 );
@@ -280,7 +287,7 @@ router.post(
     '/:id/approve',
     auth,
     guard('discount.approve'),
-    async (req, res) => {
+    async (req, res, next) => {
         try {
             const pendingEvent = await ApprovalHistory.findById(
                 req.params.id
@@ -421,9 +428,7 @@ router.post(
                 invoiceId: invoice?._id || null
             });
         } catch (error) {
-            return res.status(500).json({
-                error: error.message
-            });
+            return forwardApprovalError(error, next);
         }
     }
 );
@@ -437,7 +442,7 @@ router.post(
     '/:id/reject',
     auth,
     guard('discount.approve'),
-    async (req, res) => {
+    async (req, res, next) => {
         try {
             const pendingEvent = await ApprovalHistory.findById(
                 req.params.id
@@ -552,24 +557,22 @@ router.post(
                 deal
             });
         } catch (error) {
-            return res.status(500).json({
-                error: error.message
-            });
+            return forwardApprovalError(error, next);
         }
     }
 );
 
 // Admin role/permission management. Permissions and scopes are data, so new
 // role names can be added without changing authorization code.
-router.get('/roles', auth, guard('config.manage'), async (req, res) => {
+router.get('/roles', auth, guard('config.manage'), async (req, res, next) => {
     try {
         return res.json(await Role.find({}).sort({ name: 1 }));
     } catch (error) {
-        return res.status(500).json({ error: error.message });
+        return forwardApprovalError(error, next);
     }
 });
 
-router.put('/roles', auth, guard('config.manage'), async (req, res) => {
+router.put('/roles', auth, guard('config.manage'), async (req, res, next) => {
     try {
         const { roles } = req.body;
         const allowedPermissions = [
@@ -596,7 +599,7 @@ router.put('/roles', auth, guard('config.manage'), async (req, res) => {
         )));
         return res.json({ message: 'Roles and permissions saved', roles: saved });
     } catch (error) {
-        return res.status(500).json({ error: error.message });
+        return forwardApprovalError(error, next);
     }
 });
 

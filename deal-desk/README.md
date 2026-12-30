@@ -73,6 +73,16 @@ cd deal-desk
 npm install
 ```
 
+## Browser origins
+
+The trusted browser origins are listed in `config/cors.js` and shared by
+Express and Socket.IO. The current origins are `https://dealdesk-assignment.vercel.app`
+and `http://localhost:5173`. To trust another frontend, add its exact origin
+(scheme, hostname, and any non-default port; no path or wildcard) to
+`ALLOWED_ORIGINS` in that file. Requests without an `Origin` header continue
+to the existing route-level JWT or webhook-signature checks; CORS is not
+authentication.
+
 Create a `.env` file in the project root:
 
 ```env
